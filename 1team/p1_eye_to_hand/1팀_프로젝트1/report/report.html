@@ -1,0 +1,47 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>프로젝트 1 결과 리포트</title><style>body{font:15px 'Malgun Gothic',sans-serif;max-width:1100px;margin:24px auto;padding:0 16px;color:#222}
+h1{border-bottom:3px solid #F28C28;padding-bottom:6px}h2{margin-top:32px}img{max-width:100%;border:1px solid #ddd}
+.big{background:#fff6ec;border-left:6px solid #F28C28;padding:12px 16px;font-size:18px;line-height:1.7}
+table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #bbb;padding:3px 10px;text-align:right}th{background:#f0f0f0}
+td:first-child{text-align:left}pre{background:#f6f6f6;padding:10px;font-size:15px}.warn{background:#fff0f0;border-left:6px solid #c00;padding:8px 14px}</style>
+<h1>프로젝트 1 (eye-to-hand) 결과 리포트</h1>
+<div class="big">카메라 위치 (로봇 베이스 기준) &nbsp;<b>x 1408.2 mm, y -96.8 mm, z 467.2 mm</b><br>
+카메라 회전 (Rx, Ry, Rz) &nbsp;<b>(-91.6°, -1.1°, 98.5°)</b>
+&nbsp;<small>R = Rz·Ry·Rx, 익스트린직 (베이스 고정축) X→Y→Z, deg</small><br>
+검증 (쌍마다 다시 구한 T_tcp_board 의 흩어짐) &nbsp;이동 0.84 mm, 회전 0.147°</div>
+<p>카메라는 로봇 베이스에서 앞(+X)으로 1.41 m, 높이 0.47 m 에 있고 로봇 쪽(-X)을 바라본다.
+사진 오른쪽이 베이스 +Y, 사진 아래가 베이스 -Z 이다. 시선은 수평에서 1.6° 아래, 좌우로 8.5° 틀어져 있다.</p>
+<h2>1. 결과 행렬 T_base_cam</h2>
+<p>카메라 광학 좌표계(Z 보는 방향, X 사진 오른쪽, Y 사진 아래)의 점을 베이스 좌표계의 점으로 옮긴다. 이동 단위 mm.</p>
+<pre>[  -0.1484    0.0244   -0.9886 1408.2195]
+[   0.9887    0.0229   -0.1479  -96.7804]
+[   0.0191   -0.9994   -0.0275  467.2035]
+[   0.0000    0.0000    0.0000    1.0000]</pre>
+<h2>2. 구성 그림</h2><img src="config.png">
+<h2>3. 로봇 Rx, Ry, Rz 를 읽는 규칙 (PPT 4쪽 Challenge)</h2>
+<table><tr><th>규칙</th><th>이동 오차 mm</th><th>회전 오차 °</th></tr><tr><td>Rz·Ry·Rx (익스트린직 고정축 X→Y→Z, RPY)</td><td>0.84</td><td>0.15</td></tr><tr><td>Rx·Ry·Rz (인트린직 이동축 X→Y'→Z'')</td><td>89.67</td><td>5.99</td></tr><tr><td>Rz·Ry·Rz (ZYZ 오일러)</td><td>138.25</td><td>16.25</td></tr><tr><td>회전벡터 (deg)</td><td>69.27</td><td>5.68</td></tr></table>
+<p>가장 잘 맞는 것은 <b>Rz·Ry·Rx</b>: 단위 deg, <b>익스트린직</b> (베이스 고정축) 으로 X축 Rx → Y축 Ry → Z축 Rz 순서로 돌린 것이다.
+같은 행렬을 <b>인트린직</b> (움직이는 축) 으로 읽으면 Z → Y' → X'' 순서의 회전이다. 4가지 해석으로 같은 28쌍을 풀어 오차가 가장 작은 것을 골랐다.</p>
+<h2>3-1. 단위와 검증</h2>
+<p><b>Rx, Ry, Rz 의 단위가 deg 인 근거</b> (표만 봐서는 알 수 없어서 데이터로 확인했다):
+① 값이 -125 ~ 44 로 rad 범위 (±3.14) 를 벗어난다. ② 같은 숫자를 rad 로 읽고 계산하면 오차가 크게 나온다 (아래 로그 마지막 줄).
+③ 로봇 관절각 J1~J6 으로 계산한 손끝 자세가 로봇이 알려 준 Rx, Ry, Rz 와 0.0001° 이내로 일치한다 (deg, Rz·Ry·Rx 로 읽을 때. <code>fit_arm.py</code>, 카메라와 무관한 확인).</p>
+<p><b>계산에 쓰지 않은 자세로 확인</b>: 카메라 위치를 구한 뒤, 그 계산에 넣지 않은 자세에서 "로봇 pose 로 예측한 보드 자세"와 "카메라가 실제로 본 보드 자세"를 비교했다.
+데이터를 나눠 따로 계산해도 카메라 위치가 같은지도 본다 (<code>validate.py</code>).</p>
+<pre>28쌍
+[하나 빼고 예측 x28]  위치 오차 평균 0.90 mm (최대 1.77),  회전 오차 평균 0.16° (최대 0.30)
+[앞 16쌍으로 계산 -&gt; 뒤 12쌍 예측]  위치 오차 평균 0.99 mm (최대 1.88),  회전 오차 평균 0.14° (최대 0.29)
+카메라 위치 (mm)  [x, y, z]
+  전체 28쌍       [1408.2  -96.8  467.2]   전체 결과와 0.0 mm 차이, 회전 0.00° 차이
+  1차 16쌍       [1407.9  -97.1  465.6]   전체 결과와 1.7 mm 차이, 회전 0.09° 차이
+  2차 12쌍       [1408.2  -96.7  467.8]   전체 결과와 0.6 mm 차이, 회전 0.03° 차이
+  홀수번째 14쌍     [1408.5  -94.2  466.1]   전체 결과와 2.8 mm 차이, 회전 0.10° 차이
+  짝수번째 14쌍     [1408.   -99.1  467.9]   전체 결과와 2.5 mm 차이, 회전 0.09° 차이
+[참고: 같은 숫자를 rad 로 읽으면] 이동 오차 평균 836.7 mm, 회전 오차 평균 88.0°  (deg 로 읽으면 0.84 mm, 0.15°)
+</pre>
+<h2>4. 데이터셋 (평가 1)</h2>
+<p>28쌍. 로봇 회전은 첫 자세 대비 최대 51°, 평균 29°. 세 축에 쓰인 회전 비율 [0.36, 0.33, 0.31].</p>
+<img src="coverage.png"><br><img src="photos.png">
+<table><tr><th>쌍</th><th>x mm</th><th>y mm</th><th>z mm</th><th>Rx °</th><th>Ry °</th><th>Rz °</th></tr><tr><td>0001</td><td>523.5</td><td>-148.6</td><td>488.1</td><td>-90.0</td><td>-0.0</td><td>-90.0</td></tr><tr><td>0002</td><td>508.9</td><td>-65.8</td><td>488.1</td><td>-90.0</td><td>0.0</td><td>-70.0</td></tr><tr><td>0003</td><td>508.9</td><td>-231.4</td><td>488.1</td><td>-90.0</td><td>-0.0</td><td>-110.0</td></tr><tr><td>0004</td><td>458.5</td><td>-148.6</td><td>562.0</td><td>-70.0</td><td>0.0</td><td>-90.0</td></tr><tr><td>0005</td><td>559.4</td><td>-148.6</td><td>396.4</td><td>-110.0</td><td>-0.0</td><td>-90.0</td></tr><tr><td>0006</td><td>523.5</td><td>-148.6</td><td>488.1</td><td>-90.0</td><td>30.0</td><td>-90.0</td></tr><tr><td>0007</td><td>523.5</td><td>-148.6</td><td>488.1</td><td>-90.0</td><td>-30.0</td><td>-90.0</td></tr><tr><td>0008</td><td>469.1</td><td>-86.0</td><td>543.5</td><td>-75.5</td><td>-3.8</td><td>-75.5</td></tr><tr><td>0009</td><td>545.5</td><td>-86.0</td><td>422.5</td><td>-104.5</td><td>3.8</td><td>-75.5</td></tr><tr><td>0010</td><td>469.1</td><td>-211.2</td><td>543.5</td><td>-75.5</td><td>3.8</td><td>-104.5</td></tr><tr><td>0011</td><td>545.5</td><td>-211.2</td><td>422.5</td><td>-104.5</td><td>-3.8</td><td>-104.5</td></tr><tr><td>0012</td><td>529.6</td><td>-33.2</td><td>488.1</td><td>-90.0</td><td>20.0</td><td>-72.0</td></tr><tr><td>0013</td><td>488.2</td><td>-261.1</td><td>488.1</td><td>-90.0</td><td>-20.0</td><td>-108.0</td></tr><tr><td>0014</td><td>476.7</td><td>-148.6</td><td>527.1</td><td>-79.7</td><td>14.8</td><td>-87.3</td></tr><tr><td>0015</td><td>563.0</td><td>-148.6</td><td>443.0</td><td>-100.4</td><td>-14.8</td><td>-87.3</td></tr><tr><td>0016</td><td>532.3</td><td>-39.7</td><td>444.9</td><td>-100.4</td><td>-22.1</td><td>-65.8</td></tr><tr><td>0017</td><td>395.2</td><td>-148.6</td><td>600.2</td><td>-55.0</td><td>0.0</td><td>-90.0</td></tr><tr><td>0018</td><td>564.3</td><td>-148.6</td><td>322.6</td><td>-125.0</td><td>-0.0</td><td>-90.0</td></tr><tr><td>0019</td><td>500.8</td><td>-46.3</td><td>488.1</td><td>-90.0</td><td>0.0</td><td>-65.0</td></tr><tr><td>0020</td><td>491.1</td><td>-269.6</td><td>488.1</td><td>-90.0</td><td>-0.0</td><td>-120.0</td></tr><tr><td>0021</td><td>422.6</td><td>-239.2</td><td>569.1</td><td>-66.6</td><td>9.1</td><td>-110.1</td></tr><tr><td>0022</td><td>547.2</td><td>-239.3</td><td>379.4</td><td>-113.4</td><td>-9.1</td><td>-110.1</td></tr><tr><td>0023</td><td>422.5</td><td>-57.9</td><td>569.1</td><td>-66.6</td><td>-9.1</td><td>-69.9</td></tr><tr><td>0024</td><td>547.2</td><td>-57.9</td><td>379.4</td><td>-113.4</td><td>9.1</td><td>-69.9</td></tr><tr><td>0025</td><td>444.8</td><td>-231.4</td><td>557.0</td><td>-63.5</td><td>43.9</td><td>-92.1</td></tr><tr><td>0026</td><td>545.6</td><td>-231.4</td><td>401.4</td><td>-116.5</td><td>-43.9</td><td>-92.1</td></tr><tr><td>0027</td><td>545.6</td><td>-65.8</td><td>401.4</td><td>-116.5</td><td>43.9</td><td>-87.9</td></tr><tr><td>0028</td><td>444.8</td><td>-65.8</td><td>557.0</td><td>-63.5</td><td>-43.9</td><td>-87.9</td></tr></table>
+<h2>파일</h2>
+<ul><li><a href="../dataset/result.json">dataset/result.json</a> (결과 전체), <a href="../dataset/poses.csv">poses.csv</a>, <a href="../dataset/calibrate_log.txt">calibrate_log.txt</a></li>
+<li>사진 + pose: dataset/0001~0028.png, .json &nbsp;|&nbsp; <a href="../결과_설명.md">결과_설명.md</a></li></ul></html>

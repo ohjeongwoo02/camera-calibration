@@ -1,0 +1,157 @@
+// motion_bridge: state_bridge 에 이동을 더했다 (프로토콜 v1)
+// 프로젝트용: PC_IP 를 노트북 이더넷 4 (192.168.10.150) 로. 끊기면 스스로 다시 접속한다
+var NAME = "pc";
+var PC_IP = "192.168.10.150";  // PC 의 IP (로봇 쪽 랜카드)
+var PORT = 12345;
+var READ_MS = 100;
+var IDLE_MS = 5000;
+
+// 한계값은 셀마다 다르다. safety.py 와 같은 값을 적는다
+var JOINT_MIN = [-180, -180, -180, -180, -180, -180];
+var JOINT_MAX = [180, 180, 180, 180, 180, 180];
+var WORKSPACE_MIN = [-600, -600, 50];  // TCP x, y, z (mm)
+var WORKSPACE_MAX = [600, 600, 700];
+var MAX_JOINT_SPEED = 30;    // deg/s
+var MAX_JOINT_ACC = 60;
+var MAX_LINEAR_SPEED = 100;  // mm/s
+var MAX_LINEAR_ACC = 200;
+
+function send(data) {
+    socketSendLine(NAME, JSON.stringify(data));
+}
+
+function six(p) {
+    if (p[0] == null) {
+        return [p.x, p.y, p.z, p.rx, p.ry, p.rz];
+    }
+    return [p[0], p[1], p[2], p[3], p[4], p[5]];
+}
+
+function hasSix(a) {
+    // .length 가 없다. 인덱스로 센다. a[i] != a[i] 이면 NaN
+    if (a == null || a[6] != null) {
+        return false;
+    }
+    for (var i = 0; i < 6; i++) {
+        if (a[i] == null || a[i] != a[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function jointsInLimit(j) {
+    for (var i = 0; i < 6; i++) {
+        if (j[i] < JOINT_MIN[i] || j[i] > JOINT_MAX[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function poseInWorkspace(p) {
+    for (var i = 0; i < 3; i++) {
+        if (p[i] < WORKSPACE_MIN[i] || p[i] > WORKSPACE_MAX[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function clamp(v, low, high) {
+    // 넘치면 자른다. 숫자가 아니면 가장 느리게
+    if (v == null || v != v || v < low) {
+        return low;
+    }
+    if (v > high) {
+        return high;
+    }
+    return v;
+}
+
+function moveJ(req) {
+    var j = req.joint;
+    if (!hasSix(j)) {
+        send({type: "error", reply_to: req.id, message: "joint needs 6 numbers"});
+        return;
+    }
+    if (!jointsInLimit(j)) {
+        send({type: "error", reply_to: req.id, message: "joint out of limit"});
+        return;
+    }
+    var speed = clamp(req.speed, 1, MAX_JOINT_SPEED);
+    var acc = req.acc;
+    if (acc == null) {
+        acc = speed * 2;
+    }
+    acc = clamp(acc, 1, MAX_JOINT_ACC);
+    send({type: "accepted", reply_to: req.id, speed: speed});
+    moveJoint([j[0], j[1], j[2], j[3], j[4], j[5]], speed, acc);  // 끝날 때까지 멈춘다
+    send({type: "completed", reply_to: req.id});
+}
+
+function moveL(req) {
+    var p = req.pose;
+    if (!hasSix(p)) {
+        send({type: "error", reply_to: req.id, message: "pose needs 6 numbers"});
+        return;
+    }
+    if (!poseInWorkspace(p)) {
+        send({type: "error", reply_to: req.id, message: "pose out of workspace"});
+        return;
+    }
+    var speed = clamp(req.speed, 1, MAX_LINEAR_SPEED);
+    var acc = req.acc;
+    if (acc == null) {
+        acc = speed * 2;
+    }
+    acc = clamp(acc, 1, MAX_LINEAR_ACC);
+    send({type: "accepted", reply_to: req.id, speed: speed});
+    moveLinear('tcp', [p[0], p[1], p[2], p[3], p[4], p[5]], speed, acc);  // 끝날 때까지 멈춘다
+    send({type: "completed", reply_to: req.id});
+}
+
+function reply(req) {
+    if (req.type == "get_state") {
+        var pose = six(getCurrentPose('tcp'));
+        var joints = six(getCurrentJoint());
+        var speeds = six(getCurrentJointSpeed());
+        send({type: "state", reply_to: req.id,
+              pose: pose, joints: joints, joint_speeds: speeds});
+    } else if (req.type == "ping") {
+        send({type: "pong", reply_to: req.id});
+    } else if (req.type == "move_joint") {
+        moveJ(req);
+    } else if (req.type == "move_linear") {
+        moveL(req);
+    } else if (req.type == "stop") {
+        moveStop(0.5);
+        send({type: "completed", reply_to: req.id});
+    } else {
+        send({type: "error", reply_to: req.id, message: "unknown type " + req.type});
+    }
+}
+
+while (true) {
+    socketCreate(NAME, PC_IP, PORT);
+    socketOpen(NAME);
+    socketWaitConnection(NAME, 5000);
+    message("PC connected");
+    send({type: "hello", robot: "hcr3", version: 1});
+
+    var idle = 0;
+    while (idle < IDLE_MS) {
+        var line = socketReadLine(NAME, READ_MS);
+        if (line == null || line == "") {
+            idle = idle + READ_MS;
+        } else {
+            idle = 0;
+            reply(JSON.parse(line));
+        }
+    }
+
+    // PC 를 잃었다. 다시 접속하기 전에 멈춘다
+    moveStop(0.5);
+    socketDisconnect(NAME);
+    message("PC lost, reconnecting");
+}

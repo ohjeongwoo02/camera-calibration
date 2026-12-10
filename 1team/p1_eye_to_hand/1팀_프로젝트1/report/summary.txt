@@ -1,0 +1,7 @@
+pairs 28
+max rotation from first pose 51.4 deg, mean 29.0 deg
+rotation axis share (sorted eigenvalues, sum 1) [0.362, 0.332, 0.306]
+camera position mm [1408.2, -96.8, 467.2]
+camera rpy deg [-91.576, -1.093, 98.537]
+X_cam +Y  Y_cam -Z  Z_cam -X
+camera pitch -1.58 deg, yaw offset 8.51 deg
